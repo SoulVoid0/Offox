@@ -25,6 +25,7 @@ import {
 } from "resource://offox/modules/OffoxGecko.sys.mjs";
 import { OffoxRouter, statusText } from "resource://offox/modules/OffoxRouter.sys.mjs";
 import { SiteRegistry } from "resource://offox/modules/OffoxSites.sys.mjs";
+import { ZimCache } from "resource://offox/modules/OffoxZim.sys.mjs";
 import {
   FIRELINE_HOST,
   bytesToBinaryString,
@@ -74,8 +75,11 @@ export const OffoxService = {
     this._initialized = true;
     this.media = geckoMedia();
     this.registry = new SiteRegistry({ fs: GeckoFS, assets: GeckoAssets, log });
-    this.fireline = new FireLine({ fs: GeckoFS, registry: this.registry, log });
+    let zims = new ZimCache(GeckoFS);
+    this.fireline = new FireLine({ fs: GeckoFS, registry: this.registry, log, zims });
     this.router = new OffoxRouter({
+      zims,
+      rescan: () => (this.ready = this.reload()),
       fs: GeckoFS,
       assets: GeckoAssets,
       registry: this.registry,

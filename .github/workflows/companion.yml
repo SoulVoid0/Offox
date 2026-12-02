@@ -1,0 +1,84 @@
+# The Offox Wikipedia downloader (offox/companion): runs its tests and the
+# offline Wikipedia tests of Offox, and builds the program for Windows and
+# Linux. Runs on pull requests that touch it, and as part of the release.
+name: Wikipedia downloader
+
+on:
+  pull_request:
+    paths:
+      - "offox/companion/**"
+      - "offox/tests/zim.test.mjs"
+      - "offox/tests/e2e-zim.mjs"
+      - "offox/tests/fixtures/zim-writer.mjs"
+      - "browser/components/offox/**"
+      - ".github/workflows/companion.yml"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            offox
+            browser/components/offox
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Downloader tests
+        run: python -m unittest discover -s offox/companion/tests -v
+      - name: Offox reads offline Wikipedias
+        run: |
+          node --experimental-vm-modules offox/tools/check-syntax.mjs
+          node offox/tests/zim.test.mjs
+          node offox/tests/gecko-shim.test.mjs
+      - name: In the browser
+        run: |
+          cd offox && npm init -y >/dev/null && npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
+          node tests/e2e-zim.mjs
+
+  build:
+    name: Build (${{ matrix.os }})
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: offox-companion-windows
+          - os: ubuntu-22.04
+            artifact: offox-companion-linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: offox
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Build
+        shell: bash
+        run: |
+          pip install pyinstaller==6.11.1
+          version=$(cat offox/fork/OFFOX_VERSION)
+          cd offox/companion
+          if [ "$RUNNER_OS" = Windows ]; then
+            name="Offox-Wikipedia-Downloader-$version"
+            pyinstaller --onefile --windowed --name "$name" --distpath ../../dist offox-wiki.py
+            ../../dist/$name.exe --version
+          else
+            name="Offox-Wikipedia-Downloader-$version-x86_64"
+            pyinstaller --onefile --name "$name" --distpath ../../dist offox-wiki.py
+            ../../dist/$name --version
+            ../../dist/$name --help >/dev/null
+          fi
+          ls -la ../../dist
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.artifact }}", path: dist/*, retention-days: 14 }

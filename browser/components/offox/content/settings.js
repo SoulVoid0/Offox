@@ -228,6 +228,9 @@ $("add-root-choose").addEventListener("click", async () => {
 // -------------------------------------------------------------------- sites
 
 function templateIcon(id) {
+  if (id == "zim") {
+    return "📚";
+  }
   return templates.find(t => t.id == id)?.icon || "🌐";
 }
 

@@ -29,6 +29,10 @@ jobs:
   whisper:
     uses: ./.github/workflows/whisper.yml
 
+  # The Offox Wikipedia downloader (offox/companion), built for Windows and Linux.
+  companion:
+    uses: ./.github/workflows/companion.yml
+
   linux-1:
     needs: whisper
     uses: ./.github/workflows/build-part.yml
@@ -198,8 +202,8 @@ jobs:
 
   release:
     name: Publish the release
-    needs: [test-linux, test-windows]
-    if: always() && needs.test-linux.result == 'success' && needs.test-windows.result == 'success'
+    needs: [test-linux, test-windows, companion]
+    if: always() && needs.test-linux.result == 'success' && needs.test-windows.result == 'success' && needs.companion.result == 'success'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -220,7 +224,7 @@ jobs:
           cat > notes.md <<NOTES
           Offox $version: a Firefox $firefox ESR based browser that never goes on the internet.
 
-          **New in this release:** the **Software Store** (software.store) has a new dark game-store look: a featured carousel, capsule tiles with tags, platforms, version and licence, a category and platform sidebar, a Categories menu, sort tabs (New & Noteworthy, Recently Updated, A–Z) and a new app page with a screenshot viewer and download box. Your existing Software Store is updated automatically; your apps and files are kept. Also included from 0.3.0: OffTube **comments** and **automatic subtitles** made on your computer.
+          **New in this release:** **offline Wikipedia**. The new **Offox Wikipedia downloader** (\`Offox-Wikipedia-Downloader-$version.exe\` for Windows, \`Offox-Wikipedia-Downloader-$version-x86_64\` for Linux) downloads the whole of Wikipedia in your language from Kiwix, with or without images, into your Offox storage folder. Offox then shows it at its real address, such as https://en.wikipedia.org/, so links to Wikipedia open your offline copy, and FireLine finds its articles. Downloads can be paused and resumed and are checked before use. Mind the size: English with images is over 100 GB. Also included from 0.5.0: the new **Software Store** look; and from 0.3.0: OffTube **comments** and **automatic subtitles**.
 
           **Windows (64-bit, Windows 10/11):** download \`Offox-$version-Setup.exe\` and run it. It asks whether you want a **normal install** (Start menu, uninstaller, settings in your user profile) or a **portable install** (everything in one folder, e.g. on a USB drive). Windows SmartScreen may warn because the installer is not signed: click *More info*, then *Run anyway*.
 

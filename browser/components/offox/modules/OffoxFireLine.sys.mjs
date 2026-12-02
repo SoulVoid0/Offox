@@ -8,18 +8,21 @@
 // site's "searchRules" (videos, wiki articles, apps, ...). Portable.
 
 import { utf8Decode } from "./OffoxUtil.sys.mjs";
+import { ZimCache } from "./OffoxZim.sys.mjs";
 
 const MAX_HTML_FILES_PER_SITE = 400;
 const MAX_TEXT_BYTES = 512 * 1024;
 const MAX_DEPTH = 4;
 const MAX_RULE_ITEMS = 5000;
 const INDEX_TTL_MS = 15000;
+const ZIM_RESULTS_PER_SITE = 10;
 const SKIP_DIRS = new Set(["assets", "node_modules", ".git", "history", "__offox"]);
 
 export class FireLine {
-  constructor({ fs, registry, log }) {
+  constructor({ fs, registry, log, zims }) {
     this.fs = fs;
     this.registry = registry;
+    this.zims = zims || new ZimCache(fs);
     this.log = log || (() => {});
     this._cache = new Map(); // site.dir -> { built, generation, docs }
   }
@@ -64,7 +67,9 @@ export class FireLine {
       }
     }
     try {
-      await this._crawlHtml(site, site.dir, [], docs, ruleDirs, { count: 0 });
+      if (!site.zim) {
+        await this._crawlHtml(site, site.dir, [], docs, ruleDirs, { count: 0 });
+      }
     } catch (e) {
       this.log(`FireLine crawl failed for ${site.domain}: ${e}`);
     }
@@ -216,6 +221,32 @@ export class FireLine {
     }
   }
 
+  /** Articles of an offline Wikipedia whose title starts with the query. */
+  async _zimDocs(site, query) {
+    try {
+      let zim = await this.zims.get(site.zim);
+      let found = await zim.suggest(query, ZIM_RESULTS_PER_SITE);
+      return found.map(e => {
+        let path = e.url.split("/").map(encodeURIComponent).join("/");
+        let title = e.title;
+        return {
+          site: site.domain,
+          siteTitle: site.title,
+          kind: "article",
+          url: `https://${site.domain}/wiki/${path}`,
+          title,
+          text: `${title} ${site.title}`,
+          _title: title.toLowerCase(),
+          _text: `${title} ${site.title}`.toLowerCase(),
+          _url: `https://${site.domain}/wiki/${path}`.toLowerCase(),
+        };
+      });
+    } catch (e) {
+      this.log(`FireLine could not search ${site.zim}: ${e}`);
+      return [];
+    }
+  }
+
   /** Lists every website (used by the FireLine home page). */
   sites() {
     return this.registry.list().map(s => ({
@@ -241,6 +272,9 @@ export class FireLine {
     let all = [];
     for (let site of this.registry.list()) {
       all.push(...(await this._siteDocs(site)));
+      if (site.zim) {
+        all.push(...(await this._zimDocs(site, query)));
+      }
     }
     let scored = score(all, words, true);
     if (!scored.length) {

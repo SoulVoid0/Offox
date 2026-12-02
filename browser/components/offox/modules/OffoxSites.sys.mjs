@@ -243,6 +243,7 @@ export class SiteRegistry {
         templateVersion: Number(manifest.templateVersion) || 1,
         created: manifest.created || null,
         searchRules: Array.isArray(manifest.searchRules) ? manifest.searchRules : [],
+        zim: zimFile(manifest.zim) ? this.fs.join(dir, manifest.zim) : null,
         root,
         folder: entry.name,
         dir,
@@ -458,6 +459,12 @@ export class SiteRegistry {
     await this.fs.remove(site.dir, { recursive: true });
     await this.load(this.roots);
   }
+}
+
+// A ZIM site (see OffoxZim.sys.mjs) names its .zim file, which must sit
+// directly in the site folder.
+function zimFile(name) {
+  return typeof name === "string" && /^[^\\/:*?"<>|\u0000-\u001f]+\.zim$/i.test(name) && !name.startsWith(".");
 }
 
 function applyReplacements(text, fileName, replacements) {

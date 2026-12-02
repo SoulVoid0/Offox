@@ -22,6 +22,8 @@ import {
   utf8Decode,
   utf8Encode,
 } from "./OffoxUtil.sys.mjs";
+import { ZimCache } from "./OffoxZim.sys.mjs";
+import { serveZim } from "./OffoxZimSite.sys.mjs";
 
 const STATUS_TEXT = {
   200: "OK",
@@ -47,6 +49,7 @@ export function statusText(status) {
 
 const MAX_WRITE_BYTES = 64 * 1024 * 1024;
 const MAX_COLLECT_FILE_BYTES = 256 * 1024;
+const RESCAN_INTERVAL_MS = 3000;
 
 export class OffoxRouter {
   /**
@@ -57,8 +60,12 @@ export class OffoxRouter {
    * @param {FireLine} options.fireline
    * @param {object} [options.media]    { info(), convert(path, opts), job(id) }
    * @param {number} [options.maxChunk] largest body returned for one Range request
+   * @param {ZimCache} [options.zims]   open ZIM files, shared with FireLine
+   * @param {Function} [options.rescan] re-reads the storage folders; called when an
+   *                                    unknown site is opened, so websites added by
+   *                                    other programs show up without a restart
    */
-  constructor({ fs, assets, registry, fireline, media, maxChunk = Infinity, log }) {
+  constructor({ fs, assets, registry, fireline, media, maxChunk = Infinity, log, zims, rescan }) {
     this.fs = fs;
     this.assets = assets;
     this.registry = registry;
@@ -66,6 +73,9 @@ export class OffoxRouter {
     this.media = media || null;
     this.maxChunk = maxChunk;
     this.log = log || (() => {});
+    this.zims = zims || new ZimCache(fs);
+    this.rescan = rescan || null;
+    this._lastRescan = 0;
   }
 
   async handle(req) {
@@ -94,6 +104,11 @@ export class OffoxRouter {
     }
 
     let site = this.registry.lookup(host);
+    if (!site && this.rescan && isDocumentRequest(req) && Date.now() - this._lastRescan > RESCAN_INTERVAL_MS) {
+      this._lastRescan = Date.now();
+      await this.rescan();
+      site = this.registry.lookup(host);
+    }
     if (!site) {
       return this._unknownSite(req, url);
     }
@@ -108,6 +123,9 @@ export class OffoxRouter {
     }
     if (url.pathname.startsWith("/__offox/api/")) {
       return this._api(req, url, site);
+    }
+    if (site.zim) {
+      return serveZim(this.zims, req, url, site);
     }
     return this._static(req, url, site);
   }
@@ -502,6 +520,10 @@ table{width:100%;border-collapse:collapse}td{padding:.4rem;border-bottom:1px sol
       return text(`Offox is offline: ${url.hostname} is not one of your websites.`, 404);
     }
     let page = utf8Decode(await this.assets.read("assets/pages/notfound.html"));
+    let hint = /(^|\.)wiki(pedia|tionary|voyage|books|quote|source|news|versity)\.org$/.test(url.hostname)
+      ? `<p><b>Want the real thing offline?</b> The <b>Offox Wikipedia downloader</b> (next to Offox on its download page) saves a complete copy of Wikipedia in your storage folder. It then opens at this address, and links to Wikipedia go to your offline copy.</p>`
+      : "";
+    page = page.split("{{HINT}}").join(hint);
     page = page.split("{{HOST}}").join(escapeHtml(url.hostname));
     page = page.split("{{QUERY}}").join(
       escapeHtml(url.hostname.replace(/^www\./, "").replace(/\.[a-z]+$/, "").replace(/[.-]/g, " "))
