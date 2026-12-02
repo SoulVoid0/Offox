@@ -25,6 +25,7 @@ import { NodeFS, OFFOX_DIR, nodeAssets, nodeMedia } from "./node-adapters.mjs";
 import { SiteRegistry } from "../../browser/components/offox/modules/OffoxSites.sys.mjs";
 import { FireLine } from "../../browser/components/offox/modules/OffoxFireLine.sys.mjs";
 import { OffoxRouter, statusText } from "../../browser/components/offox/modules/OffoxRouter.sys.mjs";
+import { ZimCache } from "../../browser/components/offox/modules/OffoxZim.sys.mjs";
 
 export async function createOffox(roots, { init = true } = {}) {
   let assets = nodeAssets();
@@ -37,8 +38,14 @@ export async function createOffox(roots, { init = true } = {}) {
     }
     await registry.load(roots);
   }
-  let fireline = new FireLine({ fs: NodeFS, registry, log });
+  let zims = new ZimCache(NodeFS);
+  let fireline = new FireLine({ fs: NodeFS, registry, log, zims });
   let router = new OffoxRouter({
+    zims,
+    rescan: async () => {
+      await registry.load(registry.roots);
+      fireline.invalidate();
+    },
     fs: NodeFS,
     assets,
     registry,

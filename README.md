@@ -33,6 +33,11 @@ Ready-made builds are on the [Releases page](https://github.com/SoulVoid0/Offox/
   fuse`, Ubuntu/Debian: `sudo apt install libfuse2`) or run the file with
   `--appimage-extract-and-run`.
 
+- **Offline Wikipedia:** `Offox-Wikipedia-Downloader-<version>.exe` (Windows)
+  or `Offox-Wikipedia-Downloader-<version>-x86_64` (Linux), a companion program
+  that downloads Wikipedia so Offox can show it offline. See
+  [Offline Wikipedia](#offline-wikipedia).
+
 The builds are made by the [release workflow](.github/workflows/release.yml),
 which also starts the built browser on Ubuntu, Fedora, Debian, Arch, openSUSE
 and Windows and checks that it works before publishing. To build Offox
@@ -89,6 +94,18 @@ yourself, see [Build Offox and the installers](#build-offox-and-the-installers).
   Anything that is not an http(s) request goes to a SOCKS proxy that never
   answers.
 
+## Offline Wikipedia
+
+The **Offox Wikipedia downloader** ([offox/companion](offox/companion/README.md))
+downloads the whole of Wikipedia in your language from Kiwix (with images,
+without images, or introductions only) into your storage folder. Offox then shows
+it at its real address, such as `https://en.wikipedia.org/`: links to Wikipedia
+open the offline article, a search bar finds articles by title, and FireLine
+lists them too. Downloads can be paused and resumed, and are checked before
+Offox uses them. **Mind the size:** English with images is over 100 GB, without
+images about 50 GB. Offox reads the `.zim` files itself and stays offline;
+only the downloader goes on the internet, and only when you press Download.
+
 ## Scripts at a glance
 
 All commands are run from the repository folder.
@@ -106,6 +123,7 @@ All commands are run from the repository folder.
 | `offox/dev/preview-server.mjs` | Any (Node.js) | Serves your storage folders to any browser, for working on websites and templates |
 | `offox/fork/apply.py` | Any (Python 3) | Moves Offox to a newer Firefox ESR source tree |
 | `offox/tools/make-branding.py` | Any (Python 3 + Pillow) | Redraws the Offox logo and icons |
+| `offox/companion/offox-wiki.py` | Any (Python 3) | The Offox Wikipedia downloader (window, or commands: see `--help`) |
 
 ## Build Offox and the installers
 
@@ -309,6 +327,7 @@ reach other sites' folders, and cross-site writes are refused.
 | `offox/ci/build.sh`, `.github/workflows/` | The release workflow. `build-part.yml` builds one platform; a build that would pass GitHub's 6 hour limit stops, saves its compiler cache and the next part continues. |
 | `offox/dev/` | `run-dev.sh` and `run-dev.ps1` (developer mode, with its files in `devmode/`), and `preview-server.mjs` with `node-adapters.mjs`. |
 | `offox/tests/` | Tests: end-to-end in Chromium through the preview server, plus a test of the browser glue with simulated Gecko APIs. |
+| `offox/companion/` | The Offox Wikipedia downloader (Python, standard library only) and its tests. |
 | `offox/tools/` | `check-syntax.mjs`, `build-template-index.mjs` (regenerates `templates/index.json`) and `make-branding.py`. |
 | `offox/docs/` | `ARCHITECTURE.md`, `SITE-API.md` and `VIDEO-FORMATS.md`. |
 
@@ -330,6 +349,9 @@ node tests/e2e-settings.mjs                                # settings page
 node tests/e2e-video.mjs <media folder>                    # needs clip.webm and old.avi
 node tests/e2e-sites.mjs <media folder>                    # needs "Test Artist - Test Song.mp3", photo.png, story.txt, setup.exe
 node tests/e2e-board.mjs <media folder>                    # needs photo.png, anim.gif and clip.webm
+node tests/zim.test.mjs                                    # offline Wikipedia (ZIM files)
+node tests/e2e-zim.mjs                                     # offline Wikipedia in the browser
+python3 -m unittest discover -s companion/tests            # the Wikipedia downloader
 ```
 
 `tests/smoke-browser.py` checks a *built* Offox (it needs `pip install selenium`

@@ -74,6 +74,32 @@ Firefox tree (for moving to a newer ESR):
 | search | `search-config-v2.json` dump contains only FireLine; icons dump emptied |
 | mozconfig | `offox/fork/mozconfig.*`: `--with-app-name=offox --with-app-basename=Offox`, no updater, crash reporter, maintenance service or default-browser agent |
 
+## Offline Wikipedia (ZIM sites)
+
+A site whose `offox-site.json` has `"template": "zim"` and `"zim": "<file>.zim"`
+(a file directly in the site folder) is served from that Kiwix ZIM file instead
+of from its folder. The Offox Wikipedia downloader (`offox/companion`) creates
+these folders.
+
+- `OffoxZim.sys.mjs` reads ZIM files through the `fs` adapter with ranged reads:
+  the header, binary search over the URL pointer list for a path, the title list
+  (or `X/listing/titleOrdered/v1`) for title search, and one cluster per blob.
+  zstd clusters are decompressed by the bundled `modules/vendor/fzstd.mjs`
+  (MIT) and the last few are cached; uncompressed clusters (most images) are read
+  in place. XZ clusters (files from before 2021) are refused with a message.
+  `ZimCache` keeps each file open while its size and date do not change; the
+  router and FireLine share one.
+- `OffoxZimSite.sys.mjs` maps Wikipedia URLs onto the archive: `/` redirects to
+  the main page, `/wiki/<path>` is namespace `C` (or `A` in old files),
+  `/w/index.php?title=` and `?search=` and `/wiki/Special:Search` work like on
+  Wikipedia, and `/__offox/zim/suggest` and `/__offox/zim/info` return JSON. A
+  search bar is added at the top of every article.
+- FireLine adds the articles whose title starts with the query (10 per ZIM site).
+- When a document is requested for a host that is not a site, the router asks
+  OffoxService to re-read the storage folders first (at most every 3 seconds),
+  so a site added by another program appears without a restart. Unknown
+  `*.wikipedia.org` addresses point to the downloader.
+
 ## Templates
 
 A template is a folder in `browser/components/offox/templates/<id>/` with a `template.json`:
